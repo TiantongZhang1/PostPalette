@@ -59,6 +59,7 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(content, PNG)
         self.assertEqual(response.getheader("X-Image-Seed"), "2026")
         self.assertEqual(response.getheader("X-Category-Score"), "0.9123")
+        self.assertEqual(response.getheader("X-Generator-Model"), "vae")
         generate.assert_called_once_with("cat", "#25203c", True, 2026, generator="vae")
 
     def test_image_passes_selected_generator(self):

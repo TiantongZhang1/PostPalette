@@ -2,6 +2,7 @@
 
 from functools import cache
 from io import BytesIO
+import ast
 import json
 import os
 import re
@@ -156,21 +157,60 @@ def parse_suggestions(output, candidates):
 
 
 def parse_rewrites(output):
+    if not isinstance(output, str):
+        raise ValueError("Missing rewrite text")
+
+    def validate(versions):
+        if (not isinstance(versions, (list, tuple)) or len(versions) != 3
+                or any(not isinstance(text, str) or not 1 <= len(text.strip()) <= 1000 for text in versions)):
+            raise ValueError("Expected three rewrites")
+        cleaned = [text.strip().strip('`') for text in versions]
+        if any(not text for text in cleaned) or len(set(cleaned)) != 3:
+            raise ValueError("Duplicate or empty rewrites")
+        return cleaned
+
+    # Prefer the documented JSON object, while tolerating code fences, trailing
+    # commas and Python-style quotes that small local models commonly emit.
     start, end = output.find("{"), output.rfind("}") + 1
-    if start < 0 or end <= start:
-        raise ValueError("Missing rewrite JSON")
-    content = output[start:end]
-    # Small local models sometimes wrap a string in redundant object braces.
-    # Remove only that exact invalid shape; never synthesize missing text.
-    content = re.sub(r'\{\s*("(?:\\.|[^"\\])*")\s*\}', r'\1', content)
-    versions = json.loads(content).get("versions")
-    if (not isinstance(versions, list) or len(versions) != 3
-            or any(not isinstance(text, str) or not 1 <= len(text.strip()) <= 1000 for text in versions)):
-        raise ValueError("Expected three rewrites")
-    versions = [text.strip() for text in versions]
-    if len(set(versions)) != 3:
-        raise ValueError("Duplicate rewrites")
-    return versions
+    if start >= 0 and end > start:
+        content = output[start:end]
+        # Small local models sometimes wrap a string in redundant object braces.
+        # Remove only that exact invalid shape; never synthesize missing text.
+        content = re.sub(r'\{\s*("(?:\\.|[^"\\])*")\s*\}', r'\1', content)
+        content = re.sub(r",\s*([}\]])", r"\1", content)
+        for loader in (json.loads, ast.literal_eval):
+            try:
+                parsed = loader(content)
+                if isinstance(parsed, dict):
+                    return validate(parsed.get("versions"))
+            except (ValueError, SyntaxError, json.JSONDecodeError):
+                pass
+
+    # Also accept a bare JSON/Python list of exactly three strings.
+    array_start, array_end = output.find("["), output.rfind("]") + 1
+    if array_start >= 0 and array_end > array_start:
+        content = re.sub(r",\s*]", "]", output[array_start:array_end])
+        for loader in (json.loads, ast.literal_eval):
+            try:
+                return validate(loader(content))
+            except (ValueError, SyntaxError, json.JSONDecodeError):
+                pass
+
+    # Last, accept an ordinary numbered list. This changes only the envelope;
+    # the three generated strings are kept verbatim and still validated.
+    numbered = []
+    pattern = re.compile(
+        r"^\s*(?:[-*]\s*)?(?:(?:version|版本)\s*)?[1-3]\s*[.)、:：-]\s*(.+?)\s*$",
+        re.IGNORECASE,
+    )
+    for line in output.splitlines():
+        match = pattern.match(line)
+        if match:
+            numbered.append(match.group(1).strip().strip('"“”'))
+    if len(numbered) == 3:
+        return validate(numbered)
+
+    raise ValueError("Expected three rewrites")
 
 
 def rewrite_post(post, style, photo=False):
@@ -226,7 +266,15 @@ def rewrite_post(post, style, photo=False):
                             "notice": "AI rewrites may change the meaning or add details. Compare them with the original before use."}
                 except ValueError as error:
                     last_error = error
-                    messages[0]["content"] += " Return exactly three different strings in a valid JSON object."
+                    if attempt == 0:
+                        messages = messages + [
+                            {"role": "assistant", "content": output},
+                            {"role": "user", "content": (
+                                "Your previous response could not be displayed because it did not contain exactly three "
+                                "different rewrite strings in the required schema. Correct only the response format. "
+                                'Output only {"versions":["first","second","third"]} with no Markdown or explanation.'
+                            )},
+                        ]
             raise ModelError("The model did not return three valid versions. Shorten the post and try again.") from last_error
         except ModelError:
             raise

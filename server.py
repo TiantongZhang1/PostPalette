@@ -16,7 +16,6 @@ CACHE = ROOT / ".model-cache"
 os.environ.setdefault("HF_HOME", str(CACHE / "huggingface"))
 
 from models import DOODLE_GENERATORS, LLM, ModelError, generate_image, generate_prompt, rewrite_post, suggest, training_status
-from references import find_references
 from memes import validate_exclusions
 from photo_posts import photo_status, recognize_photo, write_photo_post
 from people_analysis import analyze_people, model_status as people_model_status
@@ -116,7 +115,7 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
         if not self.allowed_request():
             return
         path = urlsplit(self.path).path
-        if path not in ("/api/suggest", "/api/image", "/api/prompt", "/api/gpt-image", "/api/rewrite", "/api/references", "/api/photo-tags", "/api/photo-post", "/api/photo-people", "/api/photo-activity", "/api/photo-analyze"):
+        if path not in ("/api/suggest", "/api/image", "/api/prompt", "/api/gpt-image", "/api/rewrite", "/api/photo-tags", "/api/photo-post", "/api/photo-people", "/api/photo-activity", "/api/photo-analyze"):
             self.send_json({"error": "Path not found."}, HTTPStatus.NOT_FOUND)
             return
 
@@ -138,9 +137,6 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
                 self.send_json(write_photo_post(data.get("labels"), data.get("context", ""),
                                                data.get("style", "concise"), data.get("confirmed"),
                                                data.get("activity"),data.get("activity_confirmed",False)))
-                return
-            if path == "/api/references":
-                self.send_json(find_references(field(data, "post", 1000)))
                 return
             if path == "/api/rewrite":
                 post = field(data, "post", 1000)
@@ -186,7 +182,8 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
                 raise ValueError("The seed must be an integer from 0 to 4294967295.")
             self.ensure_dependencies()
             image, score = generate_image(category, color, mode == "sticker", seed, generator=generator)
-            self.send_bytes(image, "image/png", **{"X-Image-Seed": seed, "X-Category-Score": f"{score:.4f}"})
+            self.send_bytes(image, "image/png", **{"X-Image-Seed": seed, "X-Category-Score": f"{score:.4f}",
+                                                     "X-Generator-Model": generator})
         except (BrokenPipeError, ConnectionResetError):
             return
         except ValueError as error:

@@ -80,6 +80,7 @@
             <select id="photo-style"><option value="concise">Concise</option><option value="humor">Humorous</option><option value="expand">Expanded</option></select>
             <label class="check photo-confirm"><input id="photo-confirm" type="checkbox"> I have reviewed these clues and confirm them for writing</label>
             <button id="photo-write" class="primary" type="button" disabled>Generate 3 post drafts</button>
+            <p id="photo-write-feedback" class="reason" role="alert" aria-live="assertive"></p>
             <p class="hint">Qwen only receives the text clues you confirmed. Drafts still need checking and editing.</p>
           </section>
           <div id="photo-drafts" aria-live="polite"></div>
@@ -96,20 +97,16 @@
           </select>
           <div class="output-actions">
             <button class="secondary" id="rewrite-post" type="button">Generate 3 versions</button>
-            <button class="secondary" id="find-references" type="button">Find similar references</button>
           </div>
-          <p class="hint">Rewrites run on local Qwen; the first load is slow. Check facts before using a version. After replacing your post you can restore the previous text.</p>
+          <p id="rewrite-feedback" class="reason" role="alert" aria-live="assertive"></p>
           <button id="restore-post" class="link" type="button" hidden>Restore previous text</button>
           <div id="rewrite-results" aria-live="polite"></div>
-          <p class="hint" id="reference-info">The reference library holds 24 AI-written project examples, not real user posts or live web search; matching is by word overlap.</p>
-          <div id="reference-results" aria-live="polite"></div>
         </section>
         <div class="recommendations">
           <h3>Recommendations</h3>
-          <p class="hint" id="meme-info">Matches memes from the full popular catalog and skips templates you saw recently.</p>
           <div id="memes" class="memes"></div>
           <button id="refresh-memes" class="secondary" type="button" disabled>Refresh memes</button>
-          <p class="hint" id="sentiment">Recommendations come from Imgflip. You can open the source or copy the image link.</p>
+          <p class="result-metadata emotion-output" id="sentiment" hidden></p>
           <label class="check"><input id="use-sentiment" type="checkbox" checked> Use emotion model</label>
           <p class="hint reason" id="emotion-reason"></p>
         </div>
@@ -121,59 +118,59 @@
           <option value="scene">GPT scene image</option>
           <option value="doodle">Doodle sticker</option>
         </select>
-        <div id="scene-options">
-          <p class="hint" id="api-status">Checking image API configuration…</p>
-          <button id="build-prompt" class="secondary" type="button">① Build prompt from post</button>
+        <div id="scene-options" class="mode-panel">
+          <button id="build-prompt" class="secondary" type="button">Build image prompt</button>
           <p class="hint reason" id="build-reason"></p>
-          <p class="hint" id="prompt-info">Write a post on the left first, then build and review the prompt.</p>
-          <details id="prompt-details" hidden><summary>View the model's scene draft</summary><p class="hint" id="prompt-draft"></p></details>
+          <details id="prompt-details" hidden><summary>View model scene draft</summary><p class="hint" id="prompt-draft"></p></details>
           <label for="scene-prompt" class="field-label category-label">Prompt sent to GPT (editable)</label>
           <textarea id="scene-prompt" rows="5" maxlength="4000" placeholder="Build it with the button above, or describe the scene yourself."></textarea>
-          <p class="hint">Clicking “Generate image” sends this prompt to OpenAI and is billed by API usage. Output is 1024×1024 and may not match the facts.</p>
         </div>
-        <div id="doodle-options" hidden>
-        <label for="caption" class="field-label">Caption</label>
-        <textarea id="caption" rows="2" maxlength="160" placeholder="Drafted together with meme recommendations; edit and copy as you like."></textarea>
-        <button id="copy-caption" class="link" type="button">Copy caption</button>
-        <label for="doodle-model" class="field-label category-label">Doodle model</label>
-        <select id="doodle-model">
-          <option value="vae">Conditional VAE</option>
-          <option value="gan">Conditional GAN</option>
-        </select>
-        <p class="hint">Both models were trained from scratch, run on the local CPU, and share the same selection and layout steps.</p>
-        <label for="category" class="field-label category-label">Doodle category</label>
-        <select id="category">
-          <option value="smiley face">Smiley face</option>
-          <option value="cat">Cat</option>
-          <option value="coffee cup">Coffee cup</option>
-          <option value="sun">Sun</option>
-          <option value="flower">Flower</option>
-          <option value="birthday cake">Birthday cake</option>
-        </select>
-        <p class="hint">The image is controlled by category and seed; the caption is copied separately.</p>
-        <div class="image-options">
-          <label class="field-label" for="color">Line color
-            <select id="color">
-              <option value="#5936b8">Purple</option>
-              <option value="#25203c">Ink</option>
-              <option value="#d94f88">Pink</option>
-            </select>
-          </label>
-        </div>
-        <fieldset class="switch">
-          <legend class="sr-only">Image type</legend>
-          <label><input type="radio" name="format" value="cover" checked><span>Cover</span></label>
-          <label><input type="radio" name="format" value="sticker"><span>Transparent sticker</span></label>
-        </fieldset>
-        </div>
-        <div id="seed-options" hidden>
-        <label class="field-label category-label" for="seed">Doodle seed</label>
-        <input id="seed" type="number" min="0" max="4294967295" step="1" placeholder="Leave empty for random">
+        <div id="doodle-options" class="mode-panel" hidden>
+          <label for="caption" class="field-label">Caption</label>
+          <textarea id="caption" rows="2" maxlength="160" placeholder="Drafted together with meme recommendations; edit and copy as you like."></textarea>
+          <button id="copy-caption" class="link" type="button">Copy caption</button>
+          <label for="doodle-model" class="field-label category-label">Doodle model</label>
+          <select id="doodle-model">
+            <option value="vae">Conditional VAE</option>
+            <option value="gan">Conditional GAN</option>
+          </select>
+          <label for="category" class="field-label category-label">Doodle category</label>
+          <select id="category">
+            <option value="smiley face">Smiley face</option>
+            <option value="cat">Cat</option>
+            <option value="coffee cup">Coffee cup</option>
+            <option value="sun">Sun</option>
+            <option value="flower">Flower</option>
+            <option value="birthday cake">Birthday cake</option>
+          </select>
+          <div class="image-options">
+            <label class="field-label" for="color">Line color
+              <select id="color">
+                <option value="#5936b8">Purple</option>
+                <option value="#25203c">Ink</option>
+                <option value="#d94f88">Pink</option>
+              </select>
+            </label>
+          </div>
+          <fieldset class="switch">
+            <legend class="sr-only">Image type</legend>
+            <label><input type="radio" name="format" value="cover" checked><span>Cover</span></label>
+            <label><input type="radio" name="format" value="sticker"><span>Transparent sticker</span></label>
+          </fieldset>
+          <div id="seed-options" hidden>
+            <label class="field-label category-label" for="seed">Doodle seed</label>
+            <input id="seed" type="number" min="0" max="4294967295" step="1" placeholder="Leave empty for random">
+          </div>
         </div>
         <div id="preview" class="preview">
           <img id="art" hidden alt="Image generated from the description">
           <div id="placeholder"><strong aria-hidden="true">✦</strong><p>Your generated image will appear here</p></div>
         </div>
+        <dl id="image-metadata" class="result-metadata image-metadata" hidden>
+          <div><dt>Model</dt><dd id="result-model"></dd></div>
+          <div id="result-seed-row"><dt>Seed</dt><dd id="result-seed"></dd></div>
+          <div id="result-score-row"><dt>CNN category score</dt><dd id="result-score"></dd></div>
+        </dl>
         <div class="output-actions">
           <button class="secondary" id="generate" type="button">Generate image</button>
           <button class="secondary" id="download" type="button" disabled>↓ Download PNG</button>
@@ -182,7 +179,6 @@
       </section>
     </div>
     <p id="status" class="status" role="status"></p>
-    <footer>Meme recommendation and the prompt model run on the local CPU. Chinese posts are translated by local Qwen. Scene images use the external GPT Image API; doodles use the self-trained VAE/GAN and CNN.</footer>
   </main>
 </body>
 </html>

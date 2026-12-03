@@ -32,7 +32,7 @@ class Response:
 
 class ImagePipelineTests(unittest.TestCase):
     def test_credentials_remain_on_server(self):
-        with patch.dict(os.environ, {"OPENAI_API_KEY": "test-secret", "POSTPALETTE_IMAGE_MODEL": "gpt-image-1.5", "POSTPALETTE_IMAGE_QUALITY": "medium"}):
+        with patch.dict(os.environ, {"OPENAI_API_KEY": "test-secret", "POSTPALETTE_IMAGE_MODEL": "gpt-image-2.5-flare", "POSTPALETTE_IMAGE_QUALITY": "medium"}):
             with patch.object(image_api, "urlopen", return_value=Response()) as send:
                 content, model = image_api.generate_api_image("friends having a barbecue")
             self.assertEqual(content, PNG)
@@ -123,7 +123,7 @@ class ImagePipelineTests(unittest.TestCase):
                 self.assertEqual(response.status, 200)
                 self.assertEqual(json.loads(response.read())["draft"], "friends at a grill")
                 writer.assert_called_once_with("friends having a barbecue")
-            with patch("server.generate_api_image", return_value=(PNG, "gpt-image-1.5")) as generate:
+            with patch("server.generate_api_image", return_value=(PNG, "gpt-image-2.5-flare")) as generate:
                 connection.request("POST", "/api/gpt-image", json.dumps({"prompt": "a barbecue"}), {"Content-Type": "application/json"})
                 response = connection.getresponse()
                 self.assertEqual(response.status, 200)

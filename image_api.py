@@ -28,7 +28,7 @@ def load_environment():
 
 def image_status():
     return {"configured": bool(os.environ.get("OPENAI_API_KEY", "").strip()),
-            "model": os.environ.get("POSTPALETTE_IMAGE_MODEL", "gpt-image-1.5"),
+            "model": os.environ.get("POSTPALETTE_IMAGE_MODEL", "gpt-image-2.5-flare"),
             "quality": os.environ.get("POSTPALETTE_IMAGE_QUALITY", "medium")}
 
 

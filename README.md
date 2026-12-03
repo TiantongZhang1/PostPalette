@@ -3,7 +3,7 @@
 # ✦ PostPalette
 
 **Turn a social post — or a photo — into meme picks, polished drafts and hand-drawn-style doodles.**
-A local web workspace with a Chrome extension entry point. Everything except optional scene images runs on your CPU.
+A local web workspace. Everything except optional scene images runs on your CPU.
 
 [![Offline tests](https://github.com/TiantongZhang1/PostPalette/actions/workflows/tests.yml/badge.svg)](https://github.com/TiantongZhang1/PostPalette/actions/workflows/tests.yml)
 ![Python](https://img.shields.io/badge/python-3.12%20%7C%203.14-3776AB?logo=python&logoColor=white)
@@ -22,11 +22,10 @@ A local web workspace with a Chrome extension entry point. Everything except opt
 |---|---|---|
 | 🎭 | **Meme recommendations** | Picks 3 templates from a live Imgflip catalog (100+ templates, cached offline), writes a short caption and suggests a doodle category. "Refresh memes" never repeats a template within a round. |
 | 💬 | **Emotion-aware ranking** | A self-trained Transformer encoder returns up to two emotion groups using per-class thresholds selected on the validation split; if none pass, the hint is marked uncertain. |
-| ✍️ | **Polish your post** | Rewrites the post three ways — expand, humor or concise — with a local Qwen model, and finds similar example posts. |
+| ✍️ | **Polish your post** | Rewrites the post three ways — expand, humor or concise — with a local Qwen model. |
 | 📷 | **Start from a photo** | One click analyzes objects (80 classes), the main activity, and people with visible expressions. The object pipeline supports the 128×128 residual V3 CNN and legacy 64×64 checkpoints. |
-| 🖍️ | **Doodle stickers** | A self-trained conditional VAE or GAN draws 16 candidates in one of six categories; a CNN picks the most recognizable one. Download as a cover or a transparent sticker. |
+| 🖍️ | **Doodle stickers** | A self-trained conditional VAE or GAN draws 16 candidates in one of six categories; a CNN picks the most recognizable one. The result shows its model, seed and CNN category score and can be downloaded as a cover or transparent sticker. |
 | 🖼️ | **Scene images (optional)** | A self-trained GRU drafts an image prompt from the post; you edit it, then send it to the OpenAI GPT Image API. |
-| 🧩 | **Chrome extension** | Select text on any page, click the icon, and the workspace opens with that text. |
 
 Chinese posts work too: Qwen translates them for the models, and rewrites of a Chinese post stay in Chinese. The interface is in English.
 
@@ -36,10 +35,8 @@ Chinese posts work too: Qwen translates them for the models, and rewrites of a C
 flowchart LR
     subgraph Input
         P[Post text]
-        X[Chrome extension<br/>selected text]
         F[Photo]
     end
-    X --> P
     P --> E[Emotion encoder<br/><i>self-trained</i>]
     P --> Q[Qwen 2.5 1.5B<br/><i>local LLM</i>]
     E --> Q
@@ -224,12 +221,6 @@ cp .env.example .env    # then set OPENAI_API_KEY in .env and restart the server
 The key stays on the server and is never sent to the browser. Requests are billed by OpenAI per use. Every other feature works without it.
 </details>
 
-<details>
-<summary><b>Chrome extension</b></summary>
-
-Keep the server on port 8765, open `chrome://extensions/`, turn on **Developer mode**, click **Load unpacked** and choose the `extension/` folder. Select text on any page and click the PostPalette icon.
-</details>
-
 If a model is missing, the page says which file is absent and disables only that feature; meme recommendations fall back to Qwen-only ranking when the emotion weights are not installed.
 
 ## Tests
@@ -238,7 +229,7 @@ If a model is missing, the page says which file is absent and disables only that
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-107 offline tests cover the model wrappers, calibrated Emotion decisions, PhotoTag V3 compatibility, every API route, the meme catalog, photo analysis, rewriting and the GPT Image adapter (including that API keys never reach logs or responses). Trained models, Qwen, Imgflip and OpenAI are all mocked, so the suite needs no weights and no network. GitHub Actions runs it on every push and pull request.
+116 offline tests cover the model wrappers, calibrated Emotion decisions, PhotoTag V3 compatibility, vehicle uncertainty rules, every active API route, the meme catalog, photo analysis, rewriting and the GPT Image adapter (including that API keys never reach logs or responses). Trained models, Qwen, Imgflip and OpenAI are all mocked, so the suite needs no weights and no network. A separate Node test checks that uncertain photo candidates stay visible but unselected. GitHub Actions runs both suites on every push and pull request.
 
 ## Project layout
 
@@ -248,10 +239,8 @@ models.py            Qwen + self-trained model loading and inference
 memes.py             Imgflip catalog, caching and shortlisting
 photo_*.py, people_analysis.py, activity_posts.py
                      photo analysis and photo-to-post writing
-references.py        TF-IDF search over example posts
 image_api.py         OpenAI GPT Image adapter (server-side key)
 dist/                web page (plain HTML/CSS/JS, no build step)
-extension/           Chrome extension
 scratch/             model definitions, data preparation and training scripts
 scratch/experiments/ paused COCO scene-diffusion experiment
 tests/               offline test suite

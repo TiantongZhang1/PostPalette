@@ -130,11 +130,16 @@ const photoWorkflow = (() => {
     }
   }
 
-  async function runPhoto(message, action) {
+  async function runPhoto(message, action, errorTarget = null) {
     feedback(message);
+    if (errorTarget) byId(errorTarget).textContent = "";
     await run(message, async () => {
       try { await action(); }
-      catch (error) { feedback(error.message, true); throw error; }
+      catch (error) {
+        feedback(error.message, true);
+        if (errorTarget) byId(errorTarget).textContent = error.message;
+        throw error;
+      }
     });
   }
 
@@ -210,12 +215,15 @@ const photoWorkflow = (() => {
     if (!byId("photo-confirm").checked) { feedback("Review and confirm the writing clues first.", true); return; }
     const labels = selectedLabels(); const activity = byId("activity-choice").value || null; const context = byId("photo-context").value.trim();
     if ((!labels.length && !activity && !context) || labels.length > 20) { feedback("Provide at least one clue, and select at most 20 objects.", true); return; }
+    const button = byId("photo-write");
+    button.textContent = "Generating drafts…";
     runPhoto("Writing three drafts from the confirmed clues; the first load may be slow…", async () => {
       const response = await request("/api/photo-post", {labels,activity,context,style:byId("photo-style").value,confirmed:true,activity_confirmed:Boolean(activity)});
       showVersions(await response.json(),"photo-drafts");
+      byId("photo-write-feedback").textContent = "";
       feedback("Three drafts ready. Edit or copy them, or use one to continue with memes and images.");
       byId("photo-drafts").scrollIntoView({behavior:"smooth",block:"start"});
-    });
+    }, "photo-write-feedback").finally(() => { button.textContent = "Generate 3 post drafts"; });
   });
 
   syncReview();

@@ -11,3 +11,6 @@ artifacts/
 postpalette-*.zip*
 MODEL_INSTALL.txt
 MODEL_MANIFEST.json
+
+# Local manual/demo photos are not application source and may have separate licenses.
+/demo_images/

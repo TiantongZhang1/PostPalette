@@ -14,7 +14,7 @@ const generator = byId("generator");
 const doodleModel = byId("doodle-model");
 const scenePrompt = byId("scene-prompt");
 const modes = [...document.querySelectorAll('input[name="format"]')];
-const controls = [post, caption, category, seed, color, generator, doodleModel, scenePrompt, useSentiment, ...modes, byId("sample"), byId("analyze"), byId("refresh-memes"), byId("generate"), byId("build-prompt"), byId("rewrite-style"), byId("rewrite-post"), byId("find-references"), byId("restore-post"), byId("photo-file"), byId("photo-context"), byId("photo-style"), byId("photo-analyze"), byId("photo-write"), byId("photo-confirm"), byId("activity-choice"), byId("photo-filter"), byId("use-people")];
+const controls = [post, caption, category, seed, color, generator, doodleModel, scenePrompt, useSentiment, ...modes, byId("sample"), byId("analyze"), byId("refresh-memes"), byId("generate"), byId("build-prompt"), byId("rewrite-style"), byId("rewrite-post"), byId("restore-post"), byId("photo-file"), byId("photo-context"), byId("photo-style"), byId("photo-analyze"), byId("photo-write"), byId("photo-confirm"), byId("activity-choice"), byId("photo-filter"), byId("use-people")];
 const doodleModelNames = { vae: "Conditional VAE", gan: "Conditional GAN" };
 const sentimentLabels = {
   joy: "joy", sadness: "sadness", anger: "anger", fear: "fear",
@@ -43,8 +43,9 @@ function syncMemeControls() {
 }
 
 function say(message, error = false) {
-  status.textContent = message;
-  status.dataset.state = error === "warn" ? "warn" : error ? "error" : "";
+  // Keep the interface quiet during normal work; reserve the message area for errors.
+  status.textContent = error === true ? message : "";
+  status.dataset.state = error === true ? "error" : "";
 }
 
 function block(control, reasonId, reason) {
@@ -52,7 +53,9 @@ function block(control, reasonId, reason) {
   else blocked.delete(control);
   control.disabled = Boolean(reason);
   control.title = reason;
-  byId(reasonId).textContent = reason;
+  // Availability is already reflected by the disabled control and its title.
+  // Do not show configuration prose until an attempted operation actually fails.
+  byId(reasonId).textContent = "";
 }
 
 function missingWeights(tasks) {
@@ -74,7 +77,7 @@ function applyAvailability() {
   block(byId("analyze"), "analyze-reason", dependencies);
   block(byId("build-prompt"), "build-reason", dependencies || missingWeights(["prompt"]));
   block(byId("generate"), "generate-reason", generator.value === "scene"
-    ? (health.image_api.configured ? "" : "OPENAI_API_KEY is not configured: set it in the project .env and restart the service.")
+    ? ""
     : dependencies || missingWeights([doodleModel.value, "cnn"]));
 }
 
@@ -85,6 +88,10 @@ function clearImage() {
   art.hidden = true;
   byId("placeholder").hidden = false;
   download.disabled = true;
+  byId("image-metadata").hidden = true;
+  byId("result-model").textContent = "";
+  byId("result-seed").textContent = "";
+  byId("result-score").textContent = "";
 }
 
 function resetForPost() {
@@ -93,17 +100,14 @@ function resetForPost() {
   seenMemeIds = [];
   displayedMemeIds = [];
   memePost = "";
-  byId("meme-info").textContent = "Matches memes from the full popular catalog and skips templates you saw recently.";
   syncMemeControls();
-  sentiment.textContent = "Recommendations come from Imgflip. You can open the source or copy the image link.";
+  sentiment.textContent = "";
+  sentiment.hidden = true;
   caption.value = "";
   scenePrompt.value = "";
-  byId("prompt-info").textContent = "Write a post on the left first, then build and review the prompt.";
   byId("prompt-details").hidden = true;
   byId("prompt-draft").textContent = "";
   byId("rewrite-results").replaceChildren();
-  byId("reference-results").replaceChildren();
-  byId("reference-info").textContent = "The reference library holds 24 AI-written project examples, not real user posts or live web search; matching is by word overlap.";
   clearImage();
   say("");
 }
@@ -203,10 +207,19 @@ function showVersions(result, containerId = "rewrite-results") {
 
 byId("rewrite-post").addEventListener("click", () => {
   if (!requirePost()) return;
+  const button = byId("rewrite-post");
+  const feedback = byId("rewrite-feedback");
+  feedback.textContent = "";
+  button.textContent = "Generating versions…";
   run("Generating three rewrites locally; the first CPU load may take a while…", async () => {
-    const response = await request("/api/rewrite", { post: post.value, style: byId("rewrite-style").value });
-    showVersions(await response.json());
-  });
+    try {
+      const response = await request("/api/rewrite", { post: post.value, style: byId("rewrite-style").value });
+      showVersions(await response.json());
+    } catch (error) {
+      feedback.textContent = error.message;
+      throw error;
+    }
+  }).finally(() => { button.textContent = "Generate 3 versions"; });
 });
 
 byId("restore-post").addEventListener("click", () => {
@@ -216,30 +229,6 @@ byId("restore-post").addEventListener("click", () => {
   byId("restore-post").hidden = true;
   resetForPost();
   say("Previous text restored.");
-});
-
-byId("find-references").addEventListener("click", () => {
-  if (!requirePost()) return;
-  run("Searching local reference examples…", async () => {
-    const response = await request("/api/references", { post: post.value });
-    const result = await response.json();
-    byId("reference-results").replaceChildren();
-    byId("reference-info").textContent = result.corpus_description + " " + result.corpus_count + " entries; scores measure word overlap, not the probability of being correct.";
-    for (const match of result.matches) {
-      const card = document.createElement("article");
-      card.className = "text-result";
-      const heading = document.createElement("h4");
-      heading.textContent = match.topic + " · match score " + match.score.toFixed(3);
-      const text = document.createElement("p");
-      text.textContent = match.text;
-      const source = document.createElement("p");
-      source.className = "hint";
-      source.textContent = match.source + "; matched terms: " + match.matched_terms.join(", ");
-      card.append(heading, text, source, textAction("Copy reference text", () => copyText(match.text)));
-      byId("reference-results").append(card);
-    }
-    say(result.matches.length ? "Found " + result.matches.length + " local reference(s), for wording ideas only." : "No sufficiently related examples in the local library. Try other keywords; no web search is performed.");
-  });
 });
 
 function showMemes(memes) {
@@ -287,9 +276,6 @@ async function checkConnection() {
     const { missing, checkpoints, image_api: imageApi, photo_tags: photoTags, people_models: peopleModels, daily_activity: dailyActivity } = health;
     photoWorkflow.configure(photoTags, dailyActivity, peopleModels);
     applyAvailability();
-    byId("api-status").textContent = imageApi.configured
-      ? "Image API configured · " + imageApi.model + " · " + imageApi.quality
-      : "Image API not configured: set OPENAI_API_KEY in the project .env and restart the service.";
     const untrained = Object.entries(checkpoints).filter(([, ready]) => !ready).map(([name]) => name);
     connection.textContent = missing.length ? "Missing model dependencies" : untrained.length ? "Some models are not trained" : "Local service connected";
     connection.dataset.state = missing.length || untrained.length ? "error" : "";
@@ -326,26 +312,25 @@ function recommendMemes(refresh = false) {
     memeTotal = result.catalog.total;
     memeRemaining = result.catalog.remaining;
     const source = { live: "live catalog", cached: "last good cache; live update unavailable", bundled: "bundled catalog; live update unavailable", fallback: "basic fallback catalog" }[result.catalog.mode] || "template catalog";
-    byId("meme-info").textContent = "Library: " + memeTotal + " memes · " + source + "."
-      + (memeRemaining < 3 || seenMemeIds.length > 117 ? " This round is finished; click \"Recommend memes\" to start a new one." : " Refreshing skips templates already excluded or shown in this round.");
     if (!refresh) {
       caption.value = result.caption;
       if (result.category) category.value = result.category;
       clearImage();
     }
     const emotionResult = result.sentiment;
-    const emotionNames = emotionResult && !emotionResult.uncertain
-      ? (emotionResult.labels?.length ? emotionResult.labels : [emotionResult.label])
-        .map((label) => sentimentLabels[label] || label)
-      : [];
-    sentiment.textContent = emotionResult?.uncertain
-      ? "Emotion model: uncertain (no label passed its validation-selected threshold)."
-      : emotionResult
-        ? "Emotion model: " + emotionNames.join(" + ")
-          + " (top model score " + Math.round(emotionResult.score * 100) + "%)"
-        : result.emotion_requested && !result.emotion_used
-        ? "Emotion model not used (weights missing); recommended with Qwen only."
-        : "Emotion hint was not used for this recommendation.";
+    if (emotionResult?.scores) {
+      const selected = new Set(emotionResult.labels || []);
+      const topTwo = Object.entries(emotionResult.scores)
+        .sort((left, right) => right[1] - left[1])
+        .slice(0, 2)
+        .map(([label, score]) => (sentimentLabels[label] || label) + " " + Math.round(score * 100) + "%"
+          + (selected.has(label) ? " (selected)" : " (below threshold)"));
+      sentiment.textContent = "Emotion model Top 2: " + topTwo.join(" · ");
+      sentiment.hidden = false;
+    } else {
+      sentiment.textContent = "";
+      sentiment.hidden = true;
+    }
     const notices = result.notices || [];
     if (result.degraded && notices.length) {
       say((refresh ? "Switched to 3 memes not shown yet" : "Recommended 3 memes from the expanded library") + " (degraded result): " + notices.join(" "), "warn");
@@ -389,8 +374,6 @@ byId("build-prompt").addEventListener("click", () => {
     scenePrompt.value = result.prompt;
     byId("prompt-draft").textContent = result.draft || "The model did not produce a usable draft. Please edit the prompt.";
     byId("prompt-details").hidden = false;
-    byId("prompt-info").textContent = "Self-trained model, step " + result.step
-      + (result.translated ? " · translated by local Qwen" : "") + ". " + result.warning;
     clearImage();
     say("Prompt ready. Review it, then click \"Generate image\".");
   });
@@ -412,6 +395,10 @@ byId("generate").addEventListener("click", () => {
       art.hidden = false;
       byId("placeholder").hidden = true;
       download.disabled = false;
+      byId("result-model").textContent = response.headers.get("X-Image-Model") || "OpenAI GPT Image";
+      byId("result-seed-row").hidden = true;
+      byId("result-score-row").hidden = true;
+      byId("image-metadata").hidden = false;
       say("Scene image generated · " + response.headers.get("X-Image-Model") + " · 1024×1024.");
     });
     return;
@@ -430,6 +417,13 @@ byId("generate").addEventListener("click", () => {
     byId("placeholder").hidden = true;
     download.disabled = false;
     const score = Math.round(Number(response.headers.get("X-Category-Score")) * 100);
+    const modelKey = response.headers.get("X-Generator-Model") || doodleModel.value;
+    byId("result-model").textContent = doodleModelNames[modelKey] || modelKey;
+    byId("result-seed").textContent = response.headers.get("X-Image-Seed") || "—";
+    byId("result-score").textContent = Number.isFinite(score) ? score + "%" : "Unavailable";
+    byId("result-seed-row").hidden = false;
+    byId("result-score-row").hidden = false;
+    byId("image-metadata").hidden = false;
     say((sticker ? "Transparent sticker generated." : "Cover image generated.") + " " + (doodleModelNames[doodleModel.value] || doodleModel.value)
       + ", seed " + response.headers.get("X-Image-Seed") + ", category score " + score + "%.");
   });
@@ -459,10 +453,5 @@ download.addEventListener("click", () => {
   link.click();
 });
 
-const importedPost = new URLSearchParams(location.hash.slice(1)).get("post");
-if (importedPost) {
-  post.value = importedPost.slice(0, 1000);
-  history.replaceState(null, "", location.pathname + location.search);
-}
 resetForPost();
 document.addEventListener("DOMContentLoaded", checkConnection);

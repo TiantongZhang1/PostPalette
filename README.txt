@@ -1,7 +1,7 @@
 PostPalette · Meme recommendations, a self-trained prompt writer and GPT scene images for social posts
 
 Recommends Imgflip memes for a social post (with "Refresh memes"), writes an editable English image prompt, and calls GPT Image to generate a scene image.
-It can also rewrite a post with the local Qwen model, find similar reference posts, write a post starting from a photo, or generate six categories of doodle stickers with self-trained VAE/GAN + CNN. The service listens only on 127.0.0.1:8765 and comes with a Chrome extension entry point.
+It can also rewrite a post with the local Qwen model, write a post starting from a photo, or generate six categories of doodle stickers with self-trained VAE/GAN + CNN. The service listens only on 127.0.0.1:8765.
 The page is in English, but Chinese posts are still accepted: Qwen translates them for the models, and rewrites of a Chinese post stay in Chinese.
 
 
@@ -78,7 +78,6 @@ What each feature needs:
    GPT scene image             OPENAI_API_KEY (see section 4)
    Doodle sticker              cnn, plus the vae or gan weights for the selected doodle model
    Polish your post            Qwen only
-   Find similar references     no model (TF-IDF lexical retrieval)
    Start from a photo          photo_tags, daily_activity, person_pose, expression; if one model is unavailable, the other results are still shown
 
 3. Configure GPT Image (optional)
@@ -93,8 +92,7 @@ The service also starts without it; only the generate button for "GPT scene imag
 macOS / Linux:   .venv/bin/python server.py
 Windows:         .\.venv\Scripts\python.exe server.py
 
-Open http://127.0.0.1:8765/ in a browser and stop the service with Ctrl+C. You can choose another port with --port,
-but the Chrome extension always connects to 8765.
+Open http://127.0.0.1:8765/ in a browser and stop the service with Ctrl+C. You can choose another port with --port.
 
 5. Page status
 ----------------------------------------------------------------------
@@ -103,16 +101,16 @@ On load the page reads GET /api/health, disables features that cannot work, and 
      It shows "Some models are not trained" when any self-trained weight is missing.
    - Missing prompt weights: "Build prompt from post" is disabled.
    - Missing cnn weights or the weights of the selected doodle model (VAE / GAN): "Generate image" is disabled in doodle mode; this is re-checked when you switch models.
-   - OPENAI_API_KEY not configured: "Generate image" is disabled in "GPT scene image" mode.
+   - OPENAI_API_KEY not configured: clicking "Generate image" in "GPT scene image" mode returns a red configuration error without sending a request.
    - Missing emotion weights: "Use emotion model" is unchecked and disabled automatically; recommendations still work.
-When a recommendation is degraded (the emotion model was not used, or Qwen did not return a valid doodle category), the status bar lists the reasons in yellow.
+Normal progress and success messages are intentionally omitted from the page; failed user actions appear in red.
 The photo area shows the availability of its own models based on /api/health; see "Photo workflow integration" in section 3.
 
 6. How to use
 ----------------------------------------------------------------------
 Meme recommendations: type a post or click "Try an example", then click "Recommend memes". You get three Imgflip memes, a doodle category and an English caption;
    "Refresh memes" avoids templates already shown in this round. See "Meme library expansion" in section 3.
-Polish your post: in "Polish your post", choose expand, humor or concise and click "Generate 3 versions"; "Find similar references" searches the bundled examples.
+Polish your post: in "Polish your post", choose expand, humor or concise and click "Generate 3 versions".
 Start from a photo: open "Start from a photo", upload a photo → analyze → review the clues → confirm once → three editable drafts.
 Scene image:
    1) Set the generator to "GPT scene image" and click "Build prompt from post". This does not call the paid API.
@@ -121,17 +119,10 @@ Scene image:
    3) Click "Generate image". Only now is the current prompt sent to OpenAI, billed by usage; the output is a 1024×1024 PNG.
 Doodle sticker: set the generator to "Doodle sticker", choose "Conditional VAE" or "Conditional GAN" under "Doodle model", then pick a category, color, seed and
    "Cover" or "Transparent sticker", generate and click "Download PNG". Both models generate 16 candidates and the CNN picks one by its score for the target category;
-   the same seed is reproducible within one model, and switching models gives a different image.
+   the same seed is reproducible within one model, and switching models gives a different image. The generated image is followed by its model name, actual seed and CNN category score.
    The VAE output is 28×28 and is scaled up and laid out at 512×512. The caption is copied separately and is not written into the PNG.
 
-7. Chrome extension
-----------------------------------------------------------------------
-Keep the service running on the default port 8765. Turn on Developer mode at chrome://extensions/,
-click "Load unpacked" and select the extension/ folder.
-Select post text on a normal web page, then click the PostPalette icon; the workspace opens with the selected text.
-Special pages such as browser settings do not let extensions read the selection; paste the text into the workspace instead.
-
-8. Offline tests
+7. Offline tests
 ----------------------------------------------------------------------
 macOS / Linux:   .venv/bin/python -m unittest discover -s tests -v
 Windows:         .\.venv\Scripts\python.exe -m unittest discover -s tests -v
@@ -140,7 +131,7 @@ All tests run offline. Self-trained models, Qwen, Imgflip and OpenAI calls are r
    tests/test_routes.py          HTTP behavior and input validation of /api/image, /api/suggest and /api/prompt
    tests/test_image_pipeline.py  GPT Image integration, no secrets in logs, routing and Origin checks
    tests/test_gan.py, test_memes.py, test_writing.py, test_photo_*.py, test_people.py, test_daily_activity.py
-                                 GAN, meme library, rewriting and reference retrieval, photo and person analysis
+                                 GAN, meme library, rewriting, photo and person analysis
 GitHub Actions (.github/workflows/tests.yml) runs the same tests on every push and pull request.
 It installs the CPU build of PyTorch, downloads no weights and calls no external API.
 Passing tests does not mean real image generation has been verified; see section 4.
@@ -160,7 +151,6 @@ POST /api/prompt      {"post": "..."}  Returns the model draft, the assembled pr
 POST /api/gpt-image   {"prompt": "..."}  Returns a PNG. This is the only external image-generation entry point.
 POST /api/image       {"category", "color", "mode", "seed", "generator": "vae"|"gan"}  Returns a self-trained doodle PNG.
 POST /api/rewrite     {"post": "...", "style": "expand|humor|concise"}  Returns three versions rewritten by Qwen.
-POST /api/references  {"post": "..."}  Returns the top three lexically matching reference examples; no model and no network.
 POST /api/photo-analyze  Raw photo bytes (image/jpeg|png|webp, ≤8 MB); returns activity, object and person analysis in one call.
 POST /api/photo-tags, /api/photo-activity, /api/photo-people  Same input; each returns one part (kept for old clients and tests).
 POST /api/photo-post  {"labels", "context", "style", "confirmed": true, "activity", "activity_confirmed"}
@@ -202,6 +192,7 @@ Emotion multi-label decision update
 GoEmotions examples may have more than one label, while the old application exposed only the single highest score.
 The training/evaluation path now chooses one threshold for each of the eight emotion groups using only the validation split and stores those thresholds in the checkpoint.
 Inference returns at most the two highest-scoring labels that pass their own thresholds. If no label passes, the hint is marked uncertain; an old checkpoint without thresholds still uses 0.5 for every class.
+The recommendation panel displays the two highest model scores and marks each as selected or below its validation threshold; only selected labels are sent to Qwen as emotion hints.
 The model architecture, vocabulary and weights are unchanged. On the same epoch-8 weights and 5421-example independent test split, changing only the decision rule moved macro F1 from 0.548626 to 0.566510 and micro F1 from 0.598926 to 0.609687.
 This is a multi-label F1 improvement, not an accuracy or weight improvement. The best epoch and thresholds use the same validation split, so validation overfitting remains possible; the test split is not used to select checkpoints or thresholds.
 
@@ -270,37 +261,28 @@ This subsection describes the interface/API integration itself; the separately t
 The old /api/photo-tags, /api/photo-activity and /api/photo-people endpoints are kept for standalone tests and old clients.
 The new photo interface script is dist/photo.js and the main app is dist/app.js; both are served by server.py without a build step.
 
-Post rewriting and reference retrieval (2026-11-25)
+Post rewriting (2026-11-25)
 Under the post box, choose expand, humor or concise in "Polish your post" and click "Generate 3 versions".
 The local Qwen model handles Chinese and English directly and returns three editable versions on the CPU (a Chinese post is rewritten in Chinese); it calls no paid API and adds no training.
 The model is told to keep the facts, but this is not a guarantee of factual consistency; people, places, numbers and other details must be checked.
 Clicking "Use this version" replaces the current post and clears old recommendations, images and prompts, so old results do not stay attached to new text.
 "Restore previous text" keeps only the content before the most recent replacement on this page and never writes the post to disk.
 
-"Find similar references" searches 24 AI-written examples in content/reference_posts.json.
-These are project examples, not real user posts; they do not come from internet search and are not claimed to be the teammates' original data.
-It uses TF-IDF cosine similarity over consecutive two/three-character Chinese fragments (CJK Unified Ideographs) and English words.
-Chinese and English keywords are indexed together; this is lexical retrieval, with no pretrained embeddings, Sentence-BERT or self-trained semantic model.
-The page shows the matched words, the source note and the score; when there are not enough lexical matches it returns nothing and does not invent sources.
-This is a small retrieval baseline for validating the flow and does not represent open-domain semantic retrieval quality.
-You can add licensed reference texts to the JSON, keeping a unique id, topic, text, keywords and matching source information, and restart the service to rebuild the index.
-The single example source label in the file currently applies only to AI examples; before adding other sources, update the per-entry source fields and display logic.
 POST /api/rewrite {"post":"...","style":"expand|humor|concise"} returns three versions and a model note.
-POST /api/references {"post":"..."} returns the top three lexical matches and a note about the reference library; this endpoint has no model dependency and no network access.
-Course mapping: rewriting is an allowed LLM application; TF-IDF is a retrieval baseline and is not counted as a new neural-network course topic.
+Course mapping: rewriting is an allowed LLM application.
 
 
 ======================================================================
 4. GPT Image verification (for teammates)
 ======================================================================
 
-So far GPT Image has only been tested offline with mocks and has never been called with a real key. A teammate with API credit should verify it once with the steps below.
+GPT Image reached the real API on December 3, 2026; the first call exposed an obsolete gpt-image-1.5 setting. The default is now gpt-image-2.5-flare. A teammate with API credit should verify one successful paid generation with the steps below.
 
 1. Settings
 ----------------------------------------------------------------------
 Three variables, in the .env file in the project root (copied from .env.example):
    OPENAI_API_KEY=sk-...                 required
-   POSTPALETTE_IMAGE_MODEL=gpt-image-1.5 optional, default gpt-image-1.5, must start with gpt-image-
+   POSTPALETTE_IMAGE_MODEL=gpt-image-2.5-flare optional, default gpt-image-2.5-flare, must start with gpt-image-
    POSTPALETTE_IMAGE_QUALITY=medium      optional, low / medium / high / auto, default medium
 The service reads only these three variable names from .env and ignores other lines.
 If a system environment variable with the same name already exists, it wins; the value in .env does not override it.
@@ -316,7 +298,7 @@ After starting the service, run:
    curl -s http://127.0.0.1:8765/api/health
 The response should contain "image_api": {"configured": true, "model": "...", "quality": "..."}.
 The endpoint only reports whether a key is configured; it never returns the key itself.
-The "GPT scene image" area of the page also shows "Image API configured · model · quality", and the generate button becomes available.
+The page no longer displays configuration help text. If the key is unavailable, attempting to generate displays a red error; use /api/health for a read-only configuration check.
 
 3. A minimal-cost real call
 ----------------------------------------------------------------------
@@ -341,15 +323,14 @@ After a timeout, check the OpenAI usage page to see whether the request was proc
 
 4. Behavior and alternatives when the model is not available to your account
 ----------------------------------------------------------------------
-When gpt-image-1.5 is not available, the page shows one of these errors:
+When the configured GPT Image model is not available, the page shows one of these errors:
    403  "This API project has no access to the image model. Check account permissions or organization verification."
         GPT Image models usually require the OpenAI organization to complete Organization verification first.
    404  "The image model is unavailable. Check the configured model name."
    400  "The image request was rejected. Adjust the description or check the model settings." (an unaccepted model name or parameter can also give 400)
 See the message field in the terminal log for the exact reason.
-Alternative: change POSTPALETTE_IMAGE_MODEL in .env to gpt-image-1, restart the service and try again.
-If the cheaper gpt-image-1-mini is listed for your account, you can use that too.
-Go by the models currently listed in the OpenAI console.
+Alternative: choose a model currently listed for the API project and restart the service. As of December 2026,
+gpt-image-2.5-flare is the fast everyday option and gpt-image-2.5-sunburst favors detailed output.
 
 5. Report the result
 ----------------------------------------------------------------------
